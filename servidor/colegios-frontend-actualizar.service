@@ -1,0 +1,9 @@
+[Unit]
+Description=Colegios (frontend) (actualizar desde GitHub)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /usr/local/sbin/actualizar-colegios-frontend
+TimeoutStartSec=900

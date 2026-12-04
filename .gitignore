@@ -1,0 +1,8 @@
+node_modules/
+.env
+.env.*
+!.env.example
+*.bak*
+*.backup*
+*.log
+# dist/ SÍ va en git: Nginx lo sirve directamente (se compila en el PC con `npm run build`)

@@ -1,0 +1,241 @@
+import { useEffect, useState } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { Plus, FolderPlus, Truck, Package, User, Phone, MapPin, Calendar, StickyNote, Printer, Undo2 } from 'lucide-react';
+import { clientesApi } from '../api/clientes';
+import Badge from '../components/Badge';
+import IdTag from '../components/IdTag';
+import AltaAlbaranModal from '../components/modals/AltaAlbaranModal';
+import AbrirLoteModal from '../components/modals/AbrirLoteModal';
+import CerrarLoteModal from '../components/modals/CerrarLoteModal';
+import CrearExpedicionModal from '../components/modals/CrearExpedicionModal';
+import MarcarEnviadaModal from '../components/modals/MarcarEnviadaModal';
+import DevolucionModal from '../components/modals/DevolucionModal';
+import CartelModal from '../components/modals/CartelModal';
+import { useAuth } from '../context/AuthContext';
+
+const FILTROS = [
+  { id: 'todo', label: 'Todo' },
+  { id: 'lote', label: 'Lotes cerrados' },
+  { id: 'expedicion', label: 'Expediciones' },
+];
+
+function abrirCartel(nombreColegio, fechaEntrega, telefono, poblacion, observaciones) {
+  const ventana = window.open('', '_blank');
+  const html = `
+    <!DOCTYPE html>
+    <html lang="es">
+    <head>
+      <meta charset="UTF-8">
+      <title>Cartel</title>
+      <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Comic Sans MS', 'Trebuchet MS', cursive, sans-serif; background: white; }
+        @page { size: A4 landscape; margin: 0; }
+        .cartel { width: 297mm; height: 210mm; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 50px; padding: 60px; }
+        .nombre { font-size: 56px; font-weight: bold; text-align: center; color: #1a1a1a; }
+        .fecha { font-size: 40px; text-align: center; color: #666; }
+        .telefono { font-size: 36px; text-align: center; color: #444; }
+        .poblacion { font-size: 28px; text-align: center; color: #666; }
+        .observaciones { font-size: 24px; text-align: center; color: #333; border-top: 3px dashed #999; padding-top: 30px; max-width: 900px; }
+      </style>
+    </head>
+    <body>
+      <div class="cartel">
+        <div class="nombre">${nombreColegio}</div>
+        <div class="fecha">${fechaEntrega}</div>
+        <div class="telefono">${telefono}</div>
+        <div class="poblacion">${poblacion}</div>
+        ${observaciones ? `<div class="observaciones">${observaciones}</div>` : ''}
+      </div>
+      <script>
+        window.onload = function() { window.print(); };
+      </script>
+    </body>
+    </html>
+  `;
+  ventana.document.write(html);
+  ventana.document.close();
+}
+
+export default function ClienteDetallePage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const { puedeModificar } = useAuth();
+
+  const [cliente, setCliente] = useState(null);
+  const [error, setError] = useState('');
+  const [filtro, setFiltro] = useState('todo');
+  const [modal, setModal] = useState(null);
+
+  useEffect(() => { cargar(); }, [id]);
+
+  async function cargar() {
+    setError('');
+    try {
+      const datos = await clientesApi.obtener(id);
+      setCliente(datos);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  function cerrarModal() {
+    setModal(null);
+    cargar();
+  }
+
+  if (error) return <div style={{ color: 'var(--color-danger-text)' }}>{error}</div>;
+  if (!cliente) return <div className="text-secondary">Cargando...</div>;
+
+  const historial = [
+    ...cliente.lotesCerrados.map((l) => ({ tipo: 'lote', fecha: l.fecha_cierre, datos: l })),
+    ...cliente.expediciones.map((e) => ({ tipo: 'expedicion', fecha: e.fecha_envio || e.fecha_cierre, datos: e })),
+  ]
+    .filter((item) => filtro === 'todo' || item.tipo === filtro)
+    .sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
+
+  const hayLotesParaExpedicion = cliente.lotesCerrados.some((l) => !l.expedicion_id);
+
+  return (
+    <div>
+      {/* cabecera */}
+      <div className="card" style={{ padding: '18px 22px', marginBottom: 24, display: 'flex', justifyContent: 'space-between', gap: 24, flexWrap: 'wrap' }}>
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontWeight: 700, fontSize: 18, color: 'var(--color-text-secondary)' }}>{cliente.codigo_cliente || 's/c'}</span>
+              <h1 style={{ margin: 0 }}>{cliente.nombre}</h1>
+            </div>
+            <Badge tono="gray">{cliente.tipo === 'ampa' ? 'AMPA' : 'Colegio'}</Badge>
+            <button onClick={() => setModal({ tipo: 'cartel' })} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Printer size={16} /> Cartel
+            </button>
+            <button onClick={() => setModal({ tipo: 'devolucion' })} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Undo2 size={16} /> Devolución
+            </button>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }} className="text-secondary">
+            {cliente.contacto_nombre && <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}><User size={14} /> {cliente.contacto_nombre}</span>}
+            {cliente.telefono && <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}><Phone size={14} /> {cliente.telefono}</span>}
+            {cliente.ubicacion_almacen && <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}><MapPin size={14} /> {cliente.ubicacion_almacen}</span>}
+          </div>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 3, alignItems: 'flex-end' }} className="text-secondary">
+          {cliente.calendario_notas && <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}><Calendar size={14} /> {cliente.calendario_notas}</span>}
+          {cliente.especificaciones && <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, maxWidth: 260, textAlign: 'right' }}><StickyNote size={14} /> {cliente.especificaciones}</span>}
+        </div>
+      </div>
+
+      {/* lotes abiertos */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+        <h2>Lotes abiertos</h2>
+        {puedeModificar && (
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button onClick={() => setModal({ tipo: 'abrirLote' })} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <FolderPlus size={15} /> Abrir lote
+            </button>
+            <button className="primary" onClick={() => setModal({ tipo: 'altaAlbaran' })} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Plus size={15} /> Nuevo albaran
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 28 }}>
+        {cliente.lotesAbiertos.length === 0 && (
+          <div className="card text-secondary" style={{ padding: 20, textAlign: 'center' }}>
+            No hay ningun lote abierto. Se abrira uno automaticamente con el primer albaran.
+          </div>
+        )}
+        {cliente.lotesAbiertos.map((lote) => (
+          <div
+            key={lote.id}
+            className="card"
+            onClick={() => navigate(`/lotes/${lote.id}`)}
+            style={{ background: 'var(--color-bg-secondary)', border: 'none', padding: '14px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, cursor: 'pointer' }}
+          >
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                <IdTag prefix="Lote" value={lote.id} />
+                {lote.grupo && <Badge tono="teal">{lote.grupo}</Badge>}
+              </div>
+              <span className="text-secondary" style={{ fontSize: 13 }}>
+                {lote.num_albaranes} albaranes · abierto desde {new Date(lote.fecha_apertura).toLocaleDateString('es-ES')}
+              </span>
+            </div>
+            {puedeModificar && (
+              <button onClick={(e) => { e.stopPropagation(); setModal({ tipo: 'cerrarLote', lote }); }}>Cerrar lote</button>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {/* historial */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+        <h2>Historial</h2>
+        <div style={{ display: 'flex', gap: 6 }}>
+          {puedeModificar && hayLotesParaExpedicion && (
+            <button className="primary" onClick={() => setModal({ tipo: 'crearExpedicion' })} style={{ display: 'flex', alignItems: 'center', gap: 6, marginRight: 8 }}>
+              <Truck size={15} /> Nueva expedicion
+            </button>
+          )}
+          {FILTROS.map((f) => (
+            <button key={f.id} className={filtro === f.id ? 'primary' : ''} onClick={() => setFiltro(f.id)}>{f.label}</button>
+          ))}
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {historial.length === 0 && <div className="text-secondary">No hay movimientos todavia.</div>}
+        {historial.map((item) => {
+          const esExpedicion = item.tipo === 'expedicion';
+          const d = item.datos;
+          return (
+            <div
+              key={`${item.tipo}-${d.id}`}
+              className="card"
+              onClick={() => navigate(esExpedicion ? `/expediciones/${d.id}` : `/lotes/${d.id}`)}
+              style={{ padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', gap: 12, flexWrap: 'wrap' }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                {esExpedicion ? <Truck size={17} className="text-tertiary" /> : <Package size={17} className="text-tertiary" />}
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <IdTag prefix={esExpedicion ? 'Expedicion' : 'Lote'} value={d.id} />
+                    {!esExpedicion && d.grupo && <Badge tono="gray">{d.grupo}</Badge>}
+                  </div>
+                  <span className="text-secondary" style={{ fontSize: 12 }}>
+                    {esExpedicion ? `${d.agencia_nombre} · ${d.num_lotes} lotes · ${d.bultos_totales} bultos` : `${d.num_albaranes} albaranes · ${d.bultos} bultos`}
+                  </span>
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span className="text-secondary" style={{ fontSize: 12 }}>
+                  {new Date(item.fecha).toLocaleDateString('es-ES')}
+                </span>
+                {esExpedicion ? (
+                  <Badge tono={d.estado === 'enviada' ? 'green' : 'amber'}>{d.estado === 'enviada' ? 'Enviada' : 'Cerrada'}</Badge>
+                ) : (
+                  <Badge tono="gray">Cerrado</Badge>
+                )}
+                {esExpedicion && d.estado === 'cerrada' && puedeModificar && (
+                  <button onClick={(e) => { e.stopPropagation(); setModal({ tipo: 'marcarEnviada', expedicion: d }); }}>
+                    Marcar enviada
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {modal?.tipo === 'altaAlbaran' && <AltaAlbaranModal cliente={cliente} onClose={() => setModal(null)} onSuccess={cerrarModal} />}
+      {modal?.tipo === 'abrirLote' && <AbrirLoteModal cliente={cliente} onClose={() => setModal(null)} onSuccess={cerrarModal} />}
+      {modal?.tipo === 'cerrarLote' && <CerrarLoteModal lote={modal.lote} cliente={cliente} onClose={() => setModal(null)} onSuccess={cerrarModal} />}
+      {modal?.tipo === 'crearExpedicion' && <CrearExpedicionModal cliente={cliente} onClose={() => setModal(null)} onSuccess={cerrarModal} />}
+      {modal?.tipo === 'marcarEnviada' && <MarcarEnviadaModal expedicion={modal.expedicion} onClose={() => setModal(null)} onSuccess={cerrarModal} />}
+      {modal?.tipo === 'devolucion' && <DevolucionModal cliente={cliente} onClose={() => setModal(null)} />}
+      {modal?.tipo === 'cartel' && <CartelModal cliente={cliente} onGenerar={(obs) => abrirCartel(cliente.nombre, cliente.calendario_notas, cliente.telefono, cliente.poblacion, obs)} onClose={() => setModal(null)} />}
+    </div>
+  );
+}
