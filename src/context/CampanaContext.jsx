@@ -46,6 +46,7 @@ export function CampanaProvider({ children }) {
     actualId,
     esActual: campanaId === actualId,
     setCampanaId,
+    recargar: cargar,
   };
   return <CampanaContext.Provider value={value}>{children}</CampanaContext.Provider>;
 }

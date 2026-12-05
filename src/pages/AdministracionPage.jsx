@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Truck, Users as UsersIcon, Building, AlertTriangle, KeyRound } from 'lucide-react';
+import { Plus, Truck, Users as UsersIcon, Building, AlertTriangle, KeyRound, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { usuariosApi } from '../api/usuarios';
 import { clientesApi } from '../api/clientes';
@@ -11,6 +11,7 @@ import NuevoUsuarioModal from '../components/modals/NuevoUsuarioModal';
 import ResetPasswordModal from '../components/modals/ResetPasswordModal';
 import ClienteFormModal from '../components/modals/ClienteFormModal';
 import { useCampana } from '../context/CampanaContext';
+import BorradoPanel from '../components/BorradoPanel';
 
 const ROL_TONO = { admin: 'coral', editor: 'teal', viewer: 'gray' };
 const ROL_LABEL = { admin: 'Administrador', editor: 'Modificacion', viewer: 'Consulta' };
@@ -36,6 +37,9 @@ export default function AdministracionPage() {
             <button className={tab === 'excepciones' ? 'primary' : ''} onClick={() => setTab('excepciones')} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
               <AlertTriangle size={15} /> Excepciones
             </button>
+            <button className={tab === 'borrado' ? 'primary' : ''} onClick={() => setTab('borrado')} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <Trash2 size={15} /> Borrado
+            </button>
           </>
         )}
       </div>
@@ -44,6 +48,7 @@ export default function AdministracionPage() {
       {tab === 'agencias' && <TabAgencias />}
       {tab === 'usuarios' && esAdmin && <TabUsuarios />}
       {tab === 'excepciones' && esAdmin && <TabExcepciones />}
+      {tab === 'borrado' && esAdmin && <BorradoPanel />}
     </div>
   );
 }

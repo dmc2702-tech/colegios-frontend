@@ -7,7 +7,7 @@ export function setCampanaPeticiones(id) {
 }
 
 // Estas buscan en todas las campañas o no dependen de ninguna.
-const SIN_CAMPANA = ['/api/reclamaciones', '/api/albaranes/buscar', '/api/campanas', '/api/usuarios', '/api/agencias', '/api/auth'];
+const SIN_CAMPANA = ['/api/reclamaciones', '/api/albaranes/buscar', '/api/campanas', '/api/borrado', '/api/usuarios', '/api/agencias', '/api/auth'];
 
 function conCampana(path, method, params) {
   if (!campanaPeticiones) return params;
@@ -64,7 +64,7 @@ export const api = {
   get: (path, params) => request(path, { method: 'GET', params }),
   post: (path, body) => request(path, { method: 'POST', body }),
   patch: (path, body) => request(path, { method: 'PATCH', body }),
-  delete: (path) => request(path, { method: 'DELETE' }),
+  delete: (path, body) => request(path, { method: 'DELETE', body }),
 
   // Descarga un PDF (las etiquetas necesitan el token en la cabecera, no como query param)
   abrirPdf: async (path) => {
