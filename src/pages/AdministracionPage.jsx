@@ -10,6 +10,8 @@ import IdTag from '../components/IdTag';
 import NuevoUsuarioModal from '../components/modals/NuevoUsuarioModal';
 import ResetPasswordModal from '../components/modals/ResetPasswordModal';
 import ClienteFormModal from '../components/modals/ClienteFormModal';
+import DireccionesClienteModal from '../components/modals/DireccionesClienteModal';
+import { textoDireccion } from '../utils/direcciones';
 import { useCampana } from '../context/CampanaContext';
 import BorradoPanel from '../components/BorradoPanel';
 
@@ -85,13 +87,24 @@ function TabClientes() {
                 {c.codigo_cliente ? `Codigo ERP: ${c.codigo_cliente}` : 'Sin codigo ERP'}
                 {c.calendario_notas ? ` · ${c.calendario_notas}` : ''}
               </span>
+              {c.direccion_calle || c.poblacion ? (
+                <div className="text-tertiary" style={{ fontSize: 12 }}>
+                  {textoDireccion({ calle: c.direccion_calle, codigo_postal: c.codigo_postal, poblacion: c.poblacion, provincia: c.provincia })}
+                </div>
+              ) : null}
             </div>
-            <button onClick={() => setModal({ tipo: 'editar', cliente: c })}>Editar</button>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button onClick={() => setModal({ tipo: 'direcciones', cliente: c })}>Direcciones</button>
+              <button onClick={() => setModal({ tipo: 'editar', cliente: c })}>Editar</button>
+            </div>
           </div>
         ))}
       </div>
 
       {modal?.tipo === 'nuevo' && <ClienteFormModal onClose={() => setModal(null)} onSuccess={() => { setModal(null); cargar(); }} />}
+      {modal?.tipo === 'direcciones' && (
+        <DireccionesClienteModal cliente={modal.cliente} campanaNombre={campana?.nombre} onClose={() => { setModal(null); cargar(); }} />
+      )}
       {modal?.tipo === 'editar' && <ClienteFormModal cliente={modal.cliente} campanaNombre={campana?.nombre} onClose={() => setModal(null)} onSuccess={() => { setModal(null); cargar(); }} />}
     </div>
   );
