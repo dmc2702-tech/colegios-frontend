@@ -2,6 +2,7 @@ import { useState } from 'react';
 import Modal from '../Modal';
 import Badge from '../Badge';
 import { albaranesApi } from '../../api/albaranes';
+import { FORMATO_ALBARAN, MENSAJE_FORMATO } from '../../utils/albaranes';
 
 export default function AltaAlbaranModal({ cliente, onClose, onSuccess }) {
   const lotesAbiertos = cliente.lotesAbiertos || [];
@@ -21,6 +22,10 @@ export default function AltaAlbaranModal({ cliente, onClose, onSuccess }) {
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (!FORMATO_ALBARAN.test(numero.trim())) {
+      setError(MENSAJE_FORMATO);
+      return;
+    }
     if (necesitaSeleccion && seleccionados.length === 0) {
       setError('Selecciona a que lote o lotes corresponde este albaran');
       return;
@@ -30,7 +35,7 @@ export default function AltaAlbaranModal({ cliente, onClose, onSuccess }) {
     try {
       await albaranesApi.crear({
         cliente_id: cliente.id,
-        numero,
+        numero: numero.trim(),
         lote_ids: seleccionados.length ? seleccionados : undefined,
         nota: nota || undefined,
       });
@@ -49,7 +54,8 @@ export default function AltaAlbaranModal({ cliente, onClose, onSuccess }) {
 
         <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <span className="text-secondary" style={{ fontSize: 13 }}>Numero de albaran</span>
-          <input autoFocus required value={numero} onChange={(e) => setNumero(e.target.value)} placeholder="Ej. 4521" />
+          <input autoFocus required value={numero} onChange={(e) => setNumero(e.target.value)} placeholder="Ej. 40/0001" />
+          <span className="text-tertiary" style={{ fontSize: 12 }}>Serie, barra y número, como en el ERP.</span>
         </label>
 
         {necesitaSeleccion && (

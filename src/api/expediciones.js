@@ -11,5 +11,7 @@ export const expedicionesApi = {
   cerrar: (id) => api.patch(`/api/expediciones/${id}/cerrar`, {}),
   anadirLotes: (id, lote_ids) => api.post(`/api/expediciones/${id}/anadir-lotes`, { lote_ids }),
   quitarLote: (id, lote_id) => api.delete(`/api/expediciones/${id}/lote/${lote_id}`),
+  direcciones: (id) => api.get(`/api/expediciones/${id}/direcciones`),
+  cambiarDireccion: (id, direccion_entrega_id) => api.patch(`/api/expediciones/${id}/direccion`, { direccion_entrega_id }),
   cambiarAgencia: (id, agencia_id) => api.patch(`/api/expediciones/${id}/cambiar-agencia`, { agencia_id }),
 };

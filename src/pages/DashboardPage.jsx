@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Search, ChevronRight } from 'lucide-react';
 import { clientesApi } from '../api/clientes';
 import Badge from '../components/Badge';
+import { useCampana } from '../context/CampanaContext';
 
 const UMBRAL_MUY_URGENTE = 3;
 const UMBRAL_URGENTE = 10;
@@ -20,6 +21,12 @@ function fechaCorta(fechaLimite) {
   return new Date(fechaLimite).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
 }
 
+function direccionTexto(c) {
+  const lugar = [c.codigo_postal, c.poblacion].filter(Boolean).join(' ');
+  const texto = [c.direccion_calle, lugar].filter(Boolean).join(', ');
+  return texto + (c.provincia ? ` (${c.provincia})` : '');
+}
+
 export default function DashboardPage() {
   const navigate = useNavigate();
   const [clientes, setClientes] = useState([]);
@@ -27,30 +34,32 @@ export default function DashboardPage() {
   const [error, setError] = useState('');
   const [busqueda, setBusqueda] = useState('');
   const [orden, setOrden] = useState('urgente');
+  const { campanaId } = useCampana();
 
+  // Sin búsqueda: clientes con ficha en la campaña. Con búsqueda: todos los clientes activos
+  // (también los que aún no tienen ficha este año), buscando en el servidor.
   useEffect(() => {
-    cargar();
-  }, []);
-
-  async function cargar() {
-    setCargando(true);
-    setError('');
-    try {
-      const datos = await clientesApi.listar({ todos: 1 });
-      setClientes(datos);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setCargando(false);
-    }
-  }
+    let cancelado = false;
+    const q = busqueda.trim();
+    const t = setTimeout(async () => {
+      setCargando(true);
+      setError('');
+      try {
+        const datos = await clientesApi.listar(q ? { q } : { todos: 1 });
+        if (!cancelado) setClientes(datos);
+      } catch (err) {
+        if (!cancelado) setError(err.message);
+      } finally {
+        if (!cancelado) setCargando(false);
+      }
+    }, q ? 300 : 0);
+    return () => { cancelado = true; clearTimeout(t); };
+  }, [busqueda, campanaId]);
 
   const visibles = useMemo(() => {
     let lista = clientes;
 
-    if (busqueda.trim()) {
-      lista = lista.filter((c) => c.nombre.toLowerCase().includes(busqueda.toLowerCase()) || (c.codigo_cliente || '').toLowerCase().includes(busqueda.toLowerCase()));
-    } else {
+    if (!busqueda.trim()) {
       // sin busqueda activa: ocultar clientes que no tienen nada pendiente, para no saturar el panel
       lista = lista.filter((c) => c.lotesAbiertos > 0 || c.lotesCerrados > 0 || c.expedicionesSinEnviar > 0);
     }
@@ -98,7 +107,13 @@ export default function DashboardPage() {
       {cargando && <div className="text-secondary">Cargando clientes...</div>}
       {error && <div style={{ color: 'var(--color-danger-text)' }}>{error}</div>}
 
-      {!cargando && !error && visibles.length === 0 && (
+      {!cargando && !error && visibles.length === 0 && busqueda.trim() && (
+        <div className="card" style={{ padding: 32, textAlign: 'center' }}>
+          <div style={{ fontWeight: 500 }}>Ningún cliente coincide con la búsqueda</div>
+        </div>
+      )}
+
+      {!cargando && !error && visibles.length === 0 && !busqueda.trim() && (
         <div className="card" style={{ padding: 32, textAlign: 'center' }}>
           <div style={{ fontWeight: 500, marginBottom: 4 }}>No queda nada pendiente</div>
           <div className="text-secondary" style={{ fontSize: 13 }}>
@@ -133,9 +148,11 @@ export default function DashboardPage() {
                   <span style={{ fontWeight: 700, fontSize: 18, color: 'var(--color-text-secondary)' }}>{c.codigo_cliente || 's/c'}</span>
                   <span style={{ fontWeight: 500, fontSize: 15 }}>{c.nombre}</span>
                   <Badge tono="gray">{c.tipo === 'ampa' ? 'AMPA' : 'Colegio'}</Badge>
+                  {c.ficha_estado === 'pendiente' && <Badge tono="amber">Ficha pendiente de revisar</Badge>}
+                  {!c.tiene_ficha && <Badge tono="gray">Sin ficha esta campaña</Badge>}
                 </div>
-                <span style={{ fontSize: 12 }}>{c.direccion_calle}, {c.codigo_postal} {c.poblacion} ({c.provincia})</span>
-                <span className="text-secondary" style={{ fontSize: 12 }}>{plazoTexto}</span>
+                {direccionTexto(c) && <span style={{ fontSize: 12 }}>{direccionTexto(c)}</span>}
+                {c.tiene_ficha && <span className="text-secondary" style={{ fontSize: 12 }}>{plazoTexto}</span>}
               </div>
 
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>

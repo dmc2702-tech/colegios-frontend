@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, Printer, Users, RotateCcw, FileText, Plus, X, Edit3, Lock } from 'lucide-react';
+import { ArrowLeft, Printer, Users, RotateCcw, FileText, Plus, X, Edit3, Lock, MapPin } from 'lucide-react';
 import { expedicionesApi } from '../api/expediciones';
 import { agenciasApi } from '../api/agencias';
 import { lotesApi } from '../api/lotes';
@@ -11,6 +11,7 @@ import { Dato, Historial } from '../components/DetalleComunes';
 import MarcarEnviadaModal from '../components/modals/MarcarEnviadaModal';
 import PaletsPanel from '../components/PaletsPanel';
 import { useAuth } from '../context/AuthContext';
+import { textoDireccion } from '../utils/direcciones';
 
 export default function ExpedicionDetallePage() {
   const { id } = useParams();
@@ -26,6 +27,8 @@ export default function ExpedicionDetallePage() {
   const [mostrarBuscador, setMostrarBuscador] = useState(false);
   const [editandoAgencia, setEditandoAgencia] = useState(false);
   const [nuevaAgenciaId, setNuevaAgenciaId] = useState('');
+  const [direccionesPosibles, setDireccionesPosibles] = useState(null); // al pulsar «Cambiar» dirección
+  const [nuevaDireccionId, setNuevaDireccionId] = useState('');
 
   const esAdmin = usuario?.rol === 'admin';
   const estaAbierta = expedicion?.estado === 'abierta';
@@ -37,7 +40,8 @@ export default function ExpedicionDetallePage() {
   useEffect(() => {
     if (!busquedaLote.trim()) { setLotesDisponibles([]); return; }
     const t = setTimeout(() => {
-      lotesApi.buscar({ estado: 'cerrado', sin_expedicion: 1, q: busquedaLote })
+      // Solo lotes de la misma campaña que la expedición
+      lotesApi.buscar({ estado: 'cerrado', sin_expedicion: 1, q: busquedaLote, campana_id: expedicion?.campana_id })
         .then(setLotesDisponibles)
         .catch(() => setLotesDisponibles([]));
     }, 250);
@@ -98,11 +102,46 @@ export default function ExpedicionDetallePage() {
   }
 
   async function quitarLote(lote_id) {
-    if (!window.confirm(`¿Quitar el lote ${lote_id} de esta expedición?`)) return;
+    const esUltimo = expedicion.lotes.length === 1;
+    const msg = esUltimo
+      ? `El lote ${lote_id} es el último de esta expedición. Si lo quitas, la expedición se borrará. ¿Seguir?`
+      : `¿Quitar el lote ${lote_id} de esta expedición?`;
+    if (!window.confirm(msg)) return;
     setProcesando(true);
     setError('');
     try {
-      await expedicionesApi.quitarLote(id, lote_id);
+      const r = await expedicionesApi.quitarLote(id, lote_id);
+      if (r?.eliminada) {
+        alert(`La expedición ${id} se ha quedado sin lotes y se ha borrado.`);
+        navigate(-1);
+        return;
+      }
+      cargar();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setProcesando(false);
+    }
+  }
+
+  async function abrirCambioDireccion() {
+    setError('');
+    try {
+      const lista = await expedicionesApi.direcciones(id);
+      setDireccionesPosibles(lista);
+      setNuevaDireccionId(String(lista.find((d) => d.elegida)?.id ?? expedicion.destino?.direccion_id ?? ''));
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function guardarDireccion() {
+    if (!nuevaDireccionId) return;
+    setProcesando(true);
+    setError('');
+    try {
+      await expedicionesApi.cambiarDireccion(id, Number(nuevaDireccionId));
+      setDireccionesPosibles(null);
       cargar();
     } catch (err) {
       setError(err.message);
@@ -139,6 +178,9 @@ export default function ExpedicionDetallePage() {
   if (error && !expedicion) return <div style={{ color: 'var(--color-danger-text)' }}>{error}</div>;
   if (!expedicion) return <div className="text-secondary">Cargando...</div>;
 
+  const puedeCambiarDireccion = puedeModificar && (!expedicion.fue_enviada || esAdmin);
+  const destino = expedicion.destino;
+
   const tonoEstado = expedicion.estado === 'enviada' ? 'green'
     : expedicion.estado === 'abierta' ? 'blue' : 'amber';
   const labelEstado = expedicion.estado === 'enviada' ? 'Enviada'
@@ -151,6 +193,7 @@ export default function ExpedicionDetallePage() {
         <IdTag prefix="Expedicion" value={expedicion.id} />
         <Badge tono={tonoEstado}>{labelEstado}</Badge>
         {expedicion.multiCliente && <Badge tono="pink" icon={Users}>Multi-cliente</Badge>}
+        {expedicion.campana_nombre && <Badge tono="gray">Campaña {expedicion.campana_nombre}</Badge>}
         <div style={{ flex: 1 }} />
 
         {estaAbierta && puedeModificar && (
@@ -178,7 +221,7 @@ export default function ExpedicionDetallePage() {
           </button>
         )}
 
-        {expedicion.es_local && puedeModificar && (
+        {!!expedicion.es_local && puedeModificar && (
           <button
             onClick={() => descargarJustificante()}
             style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'var(--color-primary-bg)', color: 'var(--color-primary-text)', border: 'none', padding: '8px 12px', borderRadius: '6px', cursor: 'pointer' }}
@@ -228,6 +271,46 @@ export default function ExpedicionDetallePage() {
         {expedicion.fecha_envio && <Dato label="Enviada el">{new Date(expedicion.fecha_envio).toLocaleDateString('es-ES')}</Dato>}
         <Dato label="Bultos totales">{expedicion.bultosTotales}</Dato>
         {expedicion.num_seguimiento && <Dato label="Nº seguimiento">{expedicion.num_seguimiento}</Dato>}
+      </div>
+
+      <div className="card" style={{ padding: '14px 20px', marginBottom: 24, display: 'flex', gap: 16, alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 10 }}>
+          <MapPin size={18} className="text-tertiary" style={{ marginTop: 2 }} />
+          <div>
+            <div className="text-secondary" style={{ fontSize: 12, marginBottom: 2 }}>Dirección de entrega</div>
+            {destino ? (
+              <>
+                <div style={{ fontWeight: 500, fontSize: 14 }}>
+                  {destino.cliente_nombre}{destino.nombre_direccion ? ` · ${destino.nombre_direccion}` : ''}
+                </div>
+                <div style={{ fontSize: 13 }}>{textoDireccion(destino)}</div>
+                {(destino.contacto_nombre || destino.telefono) && (
+                  <div className="text-secondary" style={{ fontSize: 12 }}>
+                    {[destino.contacto_nombre, destino.telefono].filter(Boolean).join(' · ')}
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="text-secondary" style={{ fontSize: 13 }}>Sin dirección</div>
+            )}
+          </div>
+        </div>
+
+        {direccionesPosibles ? (
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+            <select value={nuevaDireccionId} onChange={(e) => setNuevaDireccionId(e.target.value)} style={{ maxWidth: 420 }}>
+              {direccionesPosibles.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.cliente_nombre}{d.nombre ? ` · ${d.nombre}` : ''}{d.principal ? ' (principal)' : ''}: {textoDireccion(d)}
+                </option>
+              ))}
+            </select>
+            <button className="primary" onClick={guardarDireccion} disabled={procesando || !nuevaDireccionId}>Guardar</button>
+            <button onClick={() => setDireccionesPosibles(null)}>Cancelar</button>
+          </div>
+        ) : (
+          puedeCambiarDireccion && <button onClick={abrirCambioDireccion}>Cambiar</button>
+        )}
       </div>
 
       {(expedicion.palets && expedicion.palets.length > 0) || (expedicion.estado !== 'enviada' && puedeModificar) ? (

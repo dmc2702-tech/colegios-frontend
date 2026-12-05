@@ -10,6 +10,7 @@ import IdTag from '../components/IdTag';
 import NuevoUsuarioModal from '../components/modals/NuevoUsuarioModal';
 import ResetPasswordModal from '../components/modals/ResetPasswordModal';
 import ClienteFormModal from '../components/modals/ClienteFormModal';
+import { useCampana } from '../context/CampanaContext';
 
 const ROL_TONO = { admin: 'coral', editor: 'teal', viewer: 'gray' };
 const ROL_LABEL = { admin: 'Administrador', editor: 'Modificacion', viewer: 'Consulta' };
@@ -50,13 +51,17 @@ export default function AdministracionPage() {
 function TabClientes() {
   const [clientes, setClientes] = useState([]);
   const [modal, setModal] = useState(null);
+  const { campanaId, campana } = useCampana();
 
-  useEffect(() => { cargar(); }, []);
-  function cargar() { clientesApi.listar({ todos: 1 }).then(setClientes); }
+  useEffect(() => { cargar(); }, [campanaId]);
+  function cargar() { clientesApi.listar({ incluir_sin_ficha: 1 }).then(setClientes); }
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+        <span className="text-secondary" style={{ fontSize: 13 }}>
+          Todos los clientes activos. Los datos son de su ficha de la campaña {campana?.nombre}.
+        </span>
         <button className="primary" onClick={() => setModal({ tipo: 'nuevo' })} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           <Plus size={15} /> Nuevo cliente
         </button>
@@ -68,6 +73,8 @@ function TabClientes() {
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span style={{ fontWeight: 500, fontSize: 14 }}>{c.nombre}</span>
                 <Badge tono="gray">{c.tipo === 'ampa' ? 'AMPA' : 'Colegio'}</Badge>
+                {c.ficha_estado === 'pendiente' && <Badge tono="amber">Ficha pendiente</Badge>}
+                {!c.tiene_ficha && <Badge tono="gray">Sin ficha en {campana?.nombre}</Badge>}
               </div>
               <span className="text-secondary" style={{ fontSize: 12 }}>
                 {c.codigo_cliente ? `Codigo ERP: ${c.codigo_cliente}` : 'Sin codigo ERP'}
@@ -80,7 +87,7 @@ function TabClientes() {
       </div>
 
       {modal?.tipo === 'nuevo' && <ClienteFormModal onClose={() => setModal(null)} onSuccess={() => { setModal(null); cargar(); }} />}
-      {modal?.tipo === 'editar' && <ClienteFormModal cliente={modal.cliente} onClose={() => setModal(null)} onSuccess={() => { setModal(null); cargar(); }} />}
+      {modal?.tipo === 'editar' && <ClienteFormModal cliente={modal.cliente} campanaNombre={campana?.nombre} onClose={() => setModal(null)} onSuccess={() => { setModal(null); cargar(); }} />}
     </div>
   );
 }
@@ -192,12 +199,11 @@ function TabExcepciones() {
     e.preventDefault();
     setError(''); setMensaje(''); setLote(null);
     try {
-      const resultados = await lotesApi.buscar({});
-      const encontrado = resultados.find((l) => String(l.id) === numero.trim());
-      if (!encontrado) { setError('No se ha encontrado ningun lote con ese numero'); return; }
-      setLote(encontrado);
+      // Busca el lote por su número en cualquier campaña
+      if (!/^\d+$/.test(numero.trim())) { setError('Escribe solo el numero del lote'); return; }
+      setLote(await lotesApi.obtener(numero.trim()));
     } catch (err) {
-      setError(err.message);
+      setError(err.message === 'Lote no encontrado' ? 'No se ha encontrado ningun lote con ese numero' : err.message);
     }
   }
 
@@ -205,9 +211,7 @@ function TabExcepciones() {
     setReabriendo(true);
     try {
       await lotesApi.reabrir(lote.id, 'Reapertura desde administracion');
-      const lotesActualizados = await lotesApi.buscar({});
-      const loteActualizado = lotesActualizados.find((l) => l.id === lote.id);
-      setLote(loteActualizado);
+      setLote(await lotesApi.obtener(lote.id));
       setMensaje('Lote reabierto correctamente. Ahora puedes modificar los albaranes desde la página de detalle.');
     } catch (err) {
       setError(err.message);
@@ -247,6 +251,7 @@ function TabExcepciones() {
             <IdTag prefix="Lote" value={lote.id} />
             <Badge tono={lote.estado === 'cerrado' ? 'gray' : 'amber'}>{lote.estado === 'cerrado' ? 'Cerrado' : 'Abierto'}</Badge>
             <span className="text-secondary" style={{ fontSize: 13 }}>{lote.cliente_nombre} {lote.grupo ? `· ${lote.grupo}` : ''}</span>
+            {lote.campana_nombre && <Badge tono="gray">Campaña {lote.campana_nombre}</Badge>}
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {lote.estado === 'cerrado' && <button onClick={reabrir}>Reabrir lote</button>}

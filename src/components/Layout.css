@@ -76,6 +76,15 @@
   border-bottom: 1px solid var(--color-border);
 }
 
+.layout-campana {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+.layout-campana select { padding: 6px 8px; font-weight: 500; }
+
 .layout-user {
   display: flex;
   align-items: center;

@@ -78,6 +78,7 @@ export default function LoteDetallePage() {
         <IdTag prefix="Lote" value={lote.id} />
         {lote.grupo && <Badge tono="teal">{lote.grupo}</Badge>}
         <Badge tono={lote.estado === 'cerrado' ? 'gray' : 'amber'}>{lote.estado === 'cerrado' ? 'Cerrado' : 'Abierto'}</Badge>
+        {lote.campana_nombre && <Badge tono="gray">Campaña {lote.campana_nombre}</Badge>}
         <div style={{ flex: 1 }} />
         {lote.estado === 'cerrado' && esAdmin && (
           <button onClick={reabrirLote} disabled={reabriendo} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

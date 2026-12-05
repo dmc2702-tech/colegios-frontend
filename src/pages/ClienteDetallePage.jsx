@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Plus, FolderPlus, Truck, Package, User, Phone, MapPin, Calendar, StickyNote, Printer, Undo2 } from 'lucide-react';
+import { Plus, FolderPlus, Truck, Package, User, Phone, MapPin, Calendar, StickyNote, Printer, Undo2, Pencil, Star, Trash2, History } from 'lucide-react';
 import { clientesApi } from '../api/clientes';
 import Badge from '../components/Badge';
 import IdTag from '../components/IdTag';
@@ -11,7 +11,13 @@ import CrearExpedicionModal from '../components/modals/CrearExpedicionModal';
 import MarcarEnviadaModal from '../components/modals/MarcarEnviadaModal';
 import DevolucionModal from '../components/modals/DevolucionModal';
 import CartelModal from '../components/modals/CartelModal';
+import ClienteFormModal from '../components/modals/ClienteFormModal';
+import DireccionModal from '../components/modals/DireccionModal';
+import { Historial } from '../components/DetalleComunes';
+import { direccionesApi } from '../api/direcciones';
+import { textoDireccion } from '../utils/direcciones';
 import { useAuth } from '../context/AuthContext';
+import { useCampana } from '../context/CampanaContext';
 
 const FILTROS = [
   { id: 'todo', label: 'Todo' },
@@ -61,13 +67,15 @@ export default function ClienteDetallePage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { puedeModificar } = useAuth();
+  const { campanaId, esActual, setCampanaId } = useCampana();
 
   const [cliente, setCliente] = useState(null);
   const [error, setError] = useState('');
   const [filtro, setFiltro] = useState('todo');
   const [modal, setModal] = useState(null);
+  const [cambios, setCambios] = useState(null); // historial de cambios del cliente (se carga al pedirlo)
 
-  useEffect(() => { cargar(); }, [id]);
+  useEffect(() => { setCambios(null); cargar(); }, [id, campanaId]);
 
   async function cargar() {
     setError('');
@@ -76,6 +84,25 @@ export default function ClienteDetallePage() {
       setCliente(datos);
     } catch (err) {
       setError(err.message);
+    }
+  }
+
+  async function verCambios() {
+    if (cambios) { setCambios(null); return; }
+    try {
+      const h = await clientesApi.historial(id);
+      setCambios([...h].reverse());
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+
+  async function accionDireccion(fn) {
+    try {
+      await fn();
+      cargar();
+    } catch (err) {
+      alert(err.message);
     }
   }
 
@@ -107,6 +134,11 @@ export default function ClienteDetallePage() {
               <h1 style={{ margin: 0 }}>{cliente.nombre}</h1>
             </div>
             <Badge tono="gray">{cliente.tipo === 'ampa' ? 'AMPA' : 'Colegio'}</Badge>
+            {puedeModificar && (
+              <button onClick={() => setModal({ tipo: 'editarFicha' })} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Pencil size={15} /> Editar
+              </button>
+            )}
             <button onClick={() => setModal({ tipo: 'cartel' })} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <Printer size={16} /> Cartel
             </button>
@@ -126,10 +158,91 @@ export default function ClienteDetallePage() {
         </div>
       </div>
 
+      {/* aviso de ficha */}
+      {cliente.ficha_estado === 'pendiente' && (
+        <div className="aviso" style={{ marginBottom: 16 }}>
+          La ficha de la campaña {cliente.campana_nombre} se copió de otro año y está pendiente de revisar (fecha límite y ubicación están vacías).
+          {puedeModificar && <button onClick={() => setModal({ tipo: 'revisarFicha' })}>Revisar ficha</button>}
+        </div>
+      )}
+      {!cliente.tiene_ficha && (
+        <div className="aviso" style={{ marginBottom: 16 }}>
+          {esActual
+            ? `Este cliente aún no tiene ficha en la campaña ${cliente.campana_nombre}. Se creará sola, copiando la del último año, con su primer lote o albarán. Mientras, ves los datos de su ficha más reciente.`
+            : `Este cliente no tuvo ficha en la campaña ${cliente.campana_nombre}. Los datos que ves son de su ficha más reciente.`}
+        </div>
+      )}
+
+      {/* campañas en las que tiene ficha */}
+      {cliente.fichas?.length > 0 && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 20, fontSize: 13 }}>
+          <span className="text-secondary">Fichas por campaña:</span>
+          {cliente.fichas.map((f) => (
+            <button
+              key={f.id}
+              className={f.campana_id === campanaId ? 'primary' : ''}
+              style={{ padding: '4px 10px', fontSize: 13 }}
+              onClick={() => setCampanaId(f.campana_id)}
+            >
+              {f.campana_nombre}{f.estado === 'pendiente' ? ' · pendiente' : ''}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* direcciones de entrega */}
+      {cliente.tiene_ficha && (
+        <>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+            <h2>Direcciones de entrega</h2>
+            {puedeModificar && (
+              <button onClick={() => setModal({ tipo: 'direccion' })} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Plus size={15} /> Añadir dirección
+              </button>
+            )}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 28 }}>
+            {cliente.direcciones.map((d) => (
+              <div key={d.id} className="card" style={{ padding: '10px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <MapPin size={15} className="text-tertiary" />
+                    <span style={{ fontWeight: 500, fontSize: 14 }}>{d.nombre || (d.principal ? 'Dirección principal' : 'Dirección')}</span>
+                    {d.principal ? <Badge tono="green" icon={Star}>Principal</Badge> : null}
+                  </div>
+                  <span className="text-secondary" style={{ fontSize: 13, paddingLeft: 23 }}>{textoDireccion(d)}</span>
+                </div>
+                {puedeModificar && (
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    {!d.principal && (
+                      <button onClick={() => accionDireccion(() => direccionesApi.hacerPrincipal(d.id))}>Hacer principal</button>
+                    )}
+                    <button onClick={() => setModal({ tipo: 'direccion', direccion: d })} title="Editar"><Pencil size={14} /></button>
+                    {!d.principal && (
+                      <button
+                        className="danger"
+                        title="Eliminar"
+                        onClick={() => {
+                          if (window.confirm(`¿Eliminar la dirección «${d.nombre || textoDireccion(d)}»?`)) {
+                            accionDireccion(() => direccionesApi.eliminar(d.id));
+                          }
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
       {/* lotes abiertos */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
         <h2>Lotes abiertos</h2>
-        {puedeModificar && (
+        {puedeModificar && esActual && (
           <div style={{ display: 'flex', gap: 8 }}>
             <button onClick={() => setModal({ tipo: 'abrirLote' })} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <FolderPlus size={15} /> Abrir lote
@@ -144,7 +257,9 @@ export default function ClienteDetallePage() {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 28 }}>
         {cliente.lotesAbiertos.length === 0 && (
           <div className="card text-secondary" style={{ padding: 20, textAlign: 'center' }}>
-            No hay ningun lote abierto. Se abrira uno automaticamente con el primer albaran.
+            {esActual
+              ? 'No hay ningun lote abierto. Se abrira uno automaticamente con el primer albaran.'
+              : 'No hay ningun lote abierto en esta campaña.'}
           </div>
         )}
         {cliente.lotesAbiertos.map((lote) => (
@@ -229,6 +344,27 @@ export default function ClienteDetallePage() {
         })}
       </div>
 
+      {/* cambios en los datos del cliente */}
+      <div style={{ marginTop: 28 }}>
+        <button className="ghost" onClick={verCambios} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <History size={15} /> {cambios ? 'Ocultar cambios en los datos' : 'Ver cambios en los datos del cliente'}
+        </button>
+        {cambios && (
+          <div className="card" style={{ padding: '6px 18px', marginTop: 8 }}>
+            <Historial movimientos={cambios} />
+          </div>
+        )}
+      </div>
+
+      {modal?.tipo === 'editarFicha' && (
+        <ClienteFormModal cliente={cliente} campanaNombre={cliente.campana_nombre} onClose={() => setModal(null)} onSuccess={cerrarModal} />
+      )}
+      {modal?.tipo === 'revisarFicha' && (
+        <ClienteFormModal cliente={cliente} campanaNombre={cliente.campana_nombre} confirmar onClose={() => setModal(null)} onSuccess={cerrarModal} />
+      )}
+      {modal?.tipo === 'direccion' && (
+        <DireccionModal cliente={cliente} direccion={modal.direccion} onClose={() => setModal(null)} onSuccess={cerrarModal} />
+      )}
       {modal?.tipo === 'altaAlbaran' && <AltaAlbaranModal cliente={cliente} onClose={() => setModal(null)} onSuccess={cerrarModal} />}
       {modal?.tipo === 'abrirLote' && <AbrirLoteModal cliente={cliente} onClose={() => setModal(null)} onSuccess={cerrarModal} />}
       {modal?.tipo === 'cerrarLote' && <CerrarLoteModal lote={modal.lote} cliente={cliente} onClose={() => setModal(null)} onSuccess={cerrarModal} />}

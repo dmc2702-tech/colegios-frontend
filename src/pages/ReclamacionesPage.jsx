@@ -7,8 +7,10 @@ import { api } from '../api/client';
 import Badge from '../components/Badge';
 import IdTag from '../components/IdTag';
 import { Historial } from '../components/DetalleComunes';
+import { useCampana } from '../context/CampanaContext';
 
 export default function ReclamacionesPage() {
+  const { setCampanaId } = useCampana();
   const [texto, setTexto] = useState('');
   const [resultados, setResultados] = useState(null);
   const [buscando, setBuscando] = useState(false);
@@ -98,12 +100,15 @@ export default function ReclamacionesPage() {
               <input
                 value={texto}
                 onChange={(e) => setTexto(e.target.value)}
-                placeholder="Numero de albaran, separados por comas..."
+                placeholder="Albaranes separados por comas: 40/0001 o solo 0001..."
                 style={{ width: '100%', paddingLeft: 32 }}
               />
             </div>
             <button type="submit" className="primary" disabled={buscando}>{buscando ? 'Buscando...' : 'Buscar'}</button>
           </form>
+          <div className="text-tertiary" style={{ fontSize: 12, marginTop: -16, marginBottom: 20 }}>
+            Busca en todas las campañas. Sin serie (0001) encuentra todas las series con ese número.
+          </div>
           {error && <div style={{ color: 'var(--color-danger-text)' }}>{error}</div>}
         </>
       )}
@@ -154,7 +159,10 @@ export default function ReclamacionesPage() {
               {resultadosExp.map((exp) => (
                 <div key={exp.id} className="card" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontWeight: 600, fontSize: 16 }}>Expedición #{exp.id}</span>
+                    <span style={{ fontWeight: 600, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <Link to={`/expediciones/${exp.id}`}>Expedición #{exp.id}</Link>
+                      {exp.campana_nombre && <Badge tono="gray">Campaña {exp.campana_nombre}</Badge>}
+                    </span>
                     <Badge tono={exp.estado === 'enviada' ? 'green' : 'amber'}>
                       {exp.estado === 'enviada' ? 'Enviada' : 'Cerrada'}
                     </Badge>
@@ -231,7 +239,17 @@ export default function ReclamacionesPage() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {r.trazabilidades.map((t, i) => (
                   <div key={i} className="card" style={{ background: 'var(--color-bg-secondary)', border: 'none', padding: '14px 18px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    <Link to={`/clientes/${t.cliente.id}`} style={{ fontWeight: 500, fontSize: 14 }}>{t.cliente.nombre}</Link>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <Link
+                        to={`/clientes/${t.cliente.id}`}
+                        onClick={() => { if (t.campana) setCampanaId(t.campana.id); }}
+                        style={{ fontWeight: 500, fontSize: 14 }}
+                      >
+                        {t.cliente.nombre}
+                      </Link>
+                      <span className="text-secondary" style={{ fontSize: 13 }}>Albarán {t.albaran_numero}</span>
+                      {t.campana && <Badge tono="gray">Campaña {t.campana.nombre}</Badge>}
+                    </div>
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <Link to={`/lotes/${t.lote.id}`}><IdTag prefix="Lote" value={t.lote.id} /></Link>

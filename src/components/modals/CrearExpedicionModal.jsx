@@ -6,6 +6,8 @@ import { lotesApi } from '../../api/lotes';
 import { agenciasApi } from '../../api/agencias';
 import { expedicionesApi } from '../../api/expediciones';
 import { api } from '../../api/client';
+import { direccionesApi } from '../../api/direcciones';
+import { textoDireccion } from '../../utils/direcciones';
 
 export default function CrearExpedicionModal({ cliente, onClose, onSuccess }) {
   const [lotesPropios, setLotesPropios] = useState([]);
@@ -18,6 +20,8 @@ export default function CrearExpedicionModal({ cliente, onClose, onSuccess }) {
   const [capacidadPalet, setCapacidadPalet] = useState('');
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
+  const [direccionesPorCliente, setDireccionesPorCliente] = useState({}); // { [clienteId]: [direcciones] }
+  const [direccionId, setDireccionId] = useState(null); // null = la de por defecto
 
   useEffect(() => {
     lotesApi.buscar({ estado: 'cerrado', sin_expedicion: 1, cliente_id: cliente.id }).then(setLotesPropios);
@@ -48,6 +52,29 @@ export default function CrearExpedicionModal({ cliente, onClose, onSuccess }) {
   const clientesIncluidos = [...new Set(lista.map((l) => l.cliente_nombre))];
   const agenciaSeleccionada = agencias.find((a) => String(a.id) === String(agenciaId));
 
+  // Direcciones posibles: las de los clientes de los lotes elegidos.
+  // Por defecto, la principal del cliente del lote más antiguo (número más bajo).
+  const clienteIds = [...new Set(lista.map((l) => l.cliente_id))];
+  const claveClientes = clienteIds.sort((a, b) => a - b).join(',');
+  useEffect(() => {
+    for (const cid of clienteIds) {
+      if (direccionesPorCliente[cid]) continue;
+      direccionesApi.listar(cid)
+        .then((dirs) => setDireccionesPorCliente((prev) => ({ ...prev, [cid]: dirs })))
+        .catch(() => setDireccionesPorCliente((prev) => ({ ...prev, [cid]: [] })));
+    }
+  }, [claveClientes]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const nombreCliente = Object.fromEntries(lista.map((l) => [l.cliente_id, l.cliente_nombre]));
+  const direcciones = clienteIds.flatMap((cid) =>
+    (direccionesPorCliente[cid] || []).map((d) => ({ ...d, cliente_nombre: nombreCliente[cid] }))
+  );
+  const primerLote = [...lista].sort((a, b) => a.id - b.id)[0];
+  const porDefecto = primerLote
+    ? (direccionesPorCliente[primerLote.cliente_id] || []).find((d) => d.principal) || null
+    : null;
+  const direccionElegida = direcciones.find((d) => d.id === direccionId) || porDefecto;
+
   async function handleSubmit(e) {
     e.preventDefault();
     if (lista.length === 0) { setError('Selecciona al menos un lote'); return; }
@@ -60,6 +87,7 @@ export default function CrearExpedicionModal({ cliente, onClose, onSuccess }) {
         agencia_id: Number(agenciaId),
         lote_ids: lista.map((l) => l.id),
         capacidad_palet_bultos: capacidadPalet ? Number(capacidadPalet) : undefined,
+        direccion_entrega_id: direccionElegida?.id,
       });
       if (generarEtiquetas) {
         await api.abrirPdf(expedicionesApi.etiquetasUrl(expedicion.id));
@@ -118,7 +146,26 @@ export default function CrearExpedicionModal({ cliente, onClose, onSuccess }) {
           <div><div className="text-secondary" style={{ fontSize: 12 }}>Clientes</div><div style={{ fontWeight: 600, fontSize: 13 }}>{clientesIncluidos.join(' + ') || '-'}</div></div>
         </div>
 
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, maxWidth: 240 }}>
+        {lista.length > 0 && (
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <span className="text-secondary" style={{ fontSize: 13 }}>Dirección de entrega</span>
+            {direcciones.length > 1 ? (
+              <select value={direccionElegida?.id ?? ''} onChange={(e) => setDireccionId(Number(e.target.value))}>
+                {direcciones.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.cliente_nombre}{d.nombre ? ` · ${d.nombre}` : ''}{d.principal ? ' (principal)' : ''}: {textoDireccion(d)}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span style={{ fontSize: 13 }}>
+                {direccionElegida ? `${direccionElegida.cliente_nombre}: ${textoDireccion(direccionElegida)}` : 'Se usará la dirección principal del cliente'}
+              </span>
+            )}
+          </label>
+        )}
+
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 4, maxWidth: 240 }}>
           <span className="text-secondary" style={{ fontSize: 13 }}>Capacidad por palet (bultos) - opcional</span>
           <input
             type="number"
@@ -137,7 +184,7 @@ export default function CrearExpedicionModal({ cliente, onClose, onSuccess }) {
           </select>
         </label>
 
-        {agenciaSeleccionada?.es_local && (
+        {!!agenciaSeleccionada?.es_local && (
           <label style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', cursor: 'pointer' }}>
             <input type="checkbox" checked={generarEtiquetas} onChange={(e) => setGenerarEtiquetas(e.target.checked)} style={{ width: 'auto' }} />
             <div>

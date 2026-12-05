@@ -1,7 +1,8 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { Package, LayoutGrid, Search, ShieldCheck, Sun, Moon, LogOut } from 'lucide-react';
+import { Package, LayoutGrid, Search, ShieldCheck, Sun, Moon, LogOut, CalendarRange } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { useCampana } from '../context/CampanaContext';
 import './Layout.css';
 
 function Iniciales(nombre = '') {
@@ -22,6 +23,7 @@ const ROL_LABEL = {
 export default function Layout() {
   const { usuario, logout, esAdmin, puedeModificar } = useAuth();
   const { tema, toggleTema } = useTheme();
+  const { campanas, campanaId, actualId, esActual, campana, setCampanaId } = useCampana();
 
   return (
     <div className="layout">
@@ -55,7 +57,17 @@ export default function Layout() {
 
       <div className="layout-main">
         <header className="layout-topbar">
-          <div />
+          <label className="layout-campana" title="Campaña que estás viendo">
+            <CalendarRange size={16} />
+            Campaña
+            <select value={campanaId} onChange={(e) => setCampanaId(e.target.value)}>
+              {campanas.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nombre}{c.id === actualId ? ' (actual)' : ''}
+                </option>
+              ))}
+            </select>
+          </label>
           <div className="layout-user">
             <div className="layout-user-avatar">{Iniciales(usuario?.nombre)}</div>
             <div>
@@ -71,6 +83,12 @@ export default function Layout() {
         </header>
 
         <main className="layout-content">
+          {!esActual && (
+            <div className="aviso" style={{ marginBottom: 20 }}>
+              Estás viendo la campaña {campana?.nombre}, que no es la actual. Aquí no se abren lotes ni se dan de alta albaranes.
+              <button onClick={() => setCampanaId(actualId)}>Volver a la actual</button>
+            </div>
+          )}
           <Outlet />
         </main>
       </div>

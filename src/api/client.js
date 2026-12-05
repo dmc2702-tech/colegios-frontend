@@ -1,11 +1,29 @@
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3002';
 
+// Campaña elegida en la pantalla: se manda como campana_id en las peticiones que dependen de ella.
+let campanaPeticiones = null;
+export function setCampanaPeticiones(id) {
+  campanaPeticiones = id;
+}
+
+// Estas buscan en todas las campañas o no dependen de ninguna.
+const SIN_CAMPANA = ['/api/reclamaciones', '/api/albaranes/buscar', '/api/campanas', '/api/usuarios', '/api/agencias', '/api/auth'];
+
+function conCampana(path, method, params) {
+  if (!campanaPeticiones) return params;
+  if (SIN_CAMPANA.some((p) => path.startsWith(p))) return params;
+  if (method === 'POST' && path === '/api/clientes') return params; // un cliente nuevo va a la campaña actual
+  if (params && params.campana_id !== undefined) return params;
+  return { ...(params || {}), campana_id: campanaPeticiones };
+}
+
 function getToken() {
   return localStorage.getItem('colegios_token');
 }
 
 async function request(path, { method = 'GET', body, params } = {}) {
   let url = `${API_URL}${path}`;
+  params = conCampana(path, method, params);
 
   if (params) {
     const query = new URLSearchParams(

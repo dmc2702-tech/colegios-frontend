@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Modal from '../Modal';
 import { albaranesApi } from '../../api/albaranes';
+import { FORMATO_ALBARAN, MENSAJE_FORMATO } from '../../utils/albaranes';
 
 export default function EditarAlbaranModal({ albaran, loteActualId, onClose, onSuccess }) {
   const [numero, setNumero] = useState(albaran.numero);
@@ -10,10 +11,16 @@ export default function EditarAlbaranModal({ albaran, loteActualId, onClose, onS
 
   async function handleSubmit(e) {
     e.preventDefault();
+    // Los albaranes antiguos sin serie se pueden dejar como están; si se cambia el número, con serie.
+    const cambiaNumero = numero.trim() !== albaran.numero;
+    if (cambiaNumero && !FORMATO_ALBARAN.test(numero.trim())) {
+      setError(MENSAJE_FORMATO);
+      return;
+    }
     setGuardando(true);
     setError('');
     try {
-      await albaranesApi.editar(albaran.id, { numero, nota });
+      await albaranesApi.editar(albaran.id, cambiaNumero ? { numero: numero.trim(), nota } : { nota });
       onSuccess();
     } catch (err) {
       setError(err.message);

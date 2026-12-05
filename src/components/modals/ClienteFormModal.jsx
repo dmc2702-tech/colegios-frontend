@@ -8,8 +8,17 @@ const CAMPOS_VACIOS = {
   ubicacion_almacen: '', calendario_notas: '', fecha_limite: '', especificaciones: '',
 };
 
-export default function ClienteFormModal({ cliente, onClose, onSuccess }) {
-  const [datos, setDatos] = useState(cliente ? { ...CAMPOS_VACIOS, ...cliente } : CAMPOS_VACIOS);
+// Solo se mandan los campos que han cambiado: así, cambiar el nombre de un cliente que no tiene
+// ficha en la campaña no le crea una. Con «confirmar», la ficha queda revisada (deja de estar pendiente).
+function inicial(cliente) {
+  const d = { ...CAMPOS_VACIOS };
+  if (cliente) for (const k of Object.keys(CAMPOS_VACIOS)) d[k] = cliente[k] ?? '';
+  return d;
+}
+
+export default function ClienteFormModal({ cliente, campanaNombre, confirmar = false, onClose, onSuccess }) {
+  const [original] = useState(() => inicial(cliente));
+  const [datos, setDatos] = useState(original);
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
 
@@ -22,8 +31,14 @@ export default function ClienteFormModal({ cliente, onClose, onSuccess }) {
     setGuardando(true);
     setError('');
     try {
-      if (cliente) await clientesApi.editar(cliente.id, datos);
-      else await clientesApi.crear(datos);
+      if (cliente) {
+        const cambios = {};
+        for (const k of Object.keys(CAMPOS_VACIOS)) if (datos[k] !== original[k]) cambios[k] = datos[k];
+        if (confirmar) cambios.ficha_estado = 'confirmada';
+        if (Object.keys(cambios).length) await clientesApi.editar(cliente.id, cambios);
+      } else {
+        await clientesApi.crear(datos);
+      }
       onSuccess();
     } catch (err) {
       setError(err.message);
@@ -33,8 +48,19 @@ export default function ClienteFormModal({ cliente, onClose, onSuccess }) {
   }
 
   return (
-    <Modal titulo={cliente ? 'Editar cliente' : 'Nuevo cliente'} onClose={onClose} width={480}>
+    <Modal titulo={cliente ? (confirmar ? 'Revisar ficha' : 'Editar cliente') : 'Nuevo cliente'} onClose={onClose} width={480}>
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        {cliente && campanaNombre && (
+          <div className="text-secondary" style={{ fontSize: 13 }}>
+            Nombre y tipo valen para todos los años. El resto de datos son de la ficha de la campaña {campanaNombre}
+            {cliente.tiene_ficha === false ? ' (se creará al guardar si cambias alguno)' : ''}.
+          </div>
+        )}
+        {confirmar && (
+          <div className="aviso">
+            Esta ficha se copió de otro año. Revisa los datos, sobre todo la fecha límite y la ubicación en almacén.
+          </div>
+        )}
         <div style={{ display: 'flex', gap: 10 }}>
           <Campo label="Nombre" required style={{ flex: 1 }}>
             <input required value={datos.nombre} onChange={(e) => set('nombre', e.target.value)} />
@@ -64,7 +90,7 @@ export default function ClienteFormModal({ cliente, onClose, onSuccess }) {
           <input type="email" value={datos.email || ''} onChange={(e) => set('email', e.target.value)} />
         </Campo>
 
-        <Campo label="Direccion (calle y numero)">
+        <Campo label="Direccion principal (calle y numero)">
           <input value={datos.direccion_calle || ''} onChange={(e) => set('direccion_calle', e.target.value)} />
         </Campo>
 
@@ -101,7 +127,7 @@ export default function ClienteFormModal({ cliente, onClose, onSuccess }) {
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
           <button type="button" onClick={onClose}>Cancelar</button>
-          <button type="submit" className="primary" disabled={guardando}>{guardando ? 'Guardando...' : 'Guardar'}</button>
+          <button type="submit" className="primary" disabled={guardando}>{guardando ? 'Guardando...' : confirmar ? 'Guardar y confirmar' : 'Guardar'}</button>
         </div>
       </form>
     </Modal>

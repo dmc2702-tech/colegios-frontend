@@ -222,3 +222,17 @@ button.ghost:hover { background: var(--color-bg-hover); }
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation-duration: 1.6s; }
 }
+
+/* -------- aviso (campaña antigua, ficha pendiente...) -------- */
+.aviso {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--cat-amber-bg);
+  color: var(--cat-amber-text);
+  font-size: 13.5px;
+}
+.aviso button { padding: 5px 10px; font-size: 13px; }
