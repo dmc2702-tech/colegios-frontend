@@ -7,6 +7,8 @@ import Badge from '../components/Badge';
 import IdTag from '../components/IdTag';
 import { Dato, Historial } from '../components/DetalleComunes';
 import EditarAlbaranModal from '../components/modals/EditarAlbaranModal';
+import ObservacionImprimirModal from '../components/modals/ObservacionImprimirModal';
+import { MAX_OBS_ETIQUETAS } from '../utils/observaciones';
 import { useAuth } from '../context/AuthContext';
 
 export default function LoteDetallePage() {
@@ -20,6 +22,7 @@ export default function LoteDetallePage() {
   const [reabriendo, setReabriendo] = useState(false);
   const [editandoGrupo, setEditandoGrupo] = useState(false);
   const [grupoTemp, setGrupoTemp] = useState('');
+  const [modalEtiquetas, setModalEtiquetas] = useState(false);
 
   useEffect(() => { cargar(); }, [id]);
 
@@ -86,7 +89,7 @@ export default function LoteDetallePage() {
           </button>
         )}
         {lote.estado === 'cerrado' && (
-          <button onClick={() => api.abrirPdf(lotesApi.etiquetasUrl(lote.id))} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <button onClick={() => setModalEtiquetas(true)} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <Printer size={15} /> Etiquetas
           </button>
         )}
@@ -98,6 +101,7 @@ export default function LoteDetallePage() {
         <Dato label="Abierto el">{new Date(lote.fecha_apertura).toLocaleDateString('es-ES')}</Dato>
         {lote.fecha_cierre && <Dato label="Cerrado el">{new Date(lote.fecha_cierre).toLocaleDateString('es-ES')}</Dato>}
         {lote.observacion_cierre && <Dato label="Observacion">{lote.observacion_cierre}</Dato>}
+        {lote.observacion_etiquetas && <Dato label="Observación en etiquetas">{lote.observacion_etiquetas}</Dato>}
         {lote.expedicion_id && <Dato label="Expedicion"><Link to={`/expediciones/${lote.expedicion_id}`}>Expedicion {lote.expedicion_id}</Link></Dato>}
         {puedeModificar && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -168,6 +172,19 @@ export default function LoteDetallePage() {
           loteActualId={lote.id}
           onClose={() => setAlbaranEditando(null)}
           onSuccess={() => { setAlbaranEditando(null); cargar(); }}
+        />
+      )}
+      {modalEtiquetas && (
+        <ObservacionImprimirModal
+          titulo={`Etiquetas del lote ${lote.id}`}
+          etiqueta="Observación para las etiquetas"
+          valorInicial={lote.observacion_etiquetas}
+          maxLength={MAX_OBS_ETIQUETAS}
+          puedeModificar={puedeModificar}
+          guardar={(texto) => lotesApi.guardarObservacionEtiquetas(lote.id, texto)}
+          imprimir={() => api.abrirPdf(lotesApi.etiquetasUrl(lote.id))}
+          onGuardada={() => cargar()}
+          onClose={() => setModalEtiquetas(false)}
         />
       )}
     </div>

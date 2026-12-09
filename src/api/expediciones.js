@@ -6,6 +6,8 @@ export const expedicionesApi = {
   marcarEnviada: (id, datos) => api.patch(`/api/expediciones/${id}/marcar-enviada`, datos),
   eliminar: (id) => api.delete(`/api/expediciones/${id}`),
   etiquetasUrl: (id) => `/api/etiquetas/expedicion/${id}`,
+  justificanteUrl: (id) => `/api/expediciones/${id}/justificante`,
+  guardarObservacionJustificante: (id, observacion) => api.patch(`/api/expediciones/${id}/observacion-justificante`, { observacion }),
   // Edición de expediciones
   reabrir: (id) => api.patch(`/api/expediciones/${id}/reabrir`, {}),
   cerrar: (id) => api.patch(`/api/expediciones/${id}/cerrar`, {}),

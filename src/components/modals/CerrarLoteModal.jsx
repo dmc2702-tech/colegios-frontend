@@ -3,17 +3,24 @@ import Modal from '../Modal';
 import Badge from '../Badge';
 import { lotesApi } from '../../api/lotes';
 import { api } from '../../api/client';
+import { MAX_OBS_ETIQUETAS } from '../../utils/observaciones';
 
 export default function CerrarLoteModal({ lote, cliente, onClose, onSuccess }) {
   const [detalle, setDetalle] = useState(null);
   const [bultos, setBultos] = useState('');
   const [observacion, setObservacion] = useState('');
   const [imprimir, setImprimir] = useState(false);
+  const [obsEtiquetas, setObsEtiquetas] = useState('');
+  const [obsCargada, setObsCargada] = useState(false);
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
 
   useEffect(() => {
-    lotesApi.obtener(lote.id).then(setDetalle).catch((err) => setError(err.message));
+    lotesApi.obtener(lote.id).then((d) => {
+      setDetalle(d);
+      setObsEtiquetas(d.observacion_etiquetas || '');
+      setObsCargada(true);
+    }).catch((err) => setError(err.message));
   }, [lote.id]);
 
   async function handleSubmit(e) {
@@ -23,6 +30,10 @@ export default function CerrarLoteModal({ lote, cliente, onClose, onSuccess }) {
     try {
       await lotesApi.cerrar(lote.id, { bultos: Number(bultos), observacion: observacion || undefined });
       if (imprimir) {
+        const limpio = obsEtiquetas.trim();
+        if (obsCargada && limpio !== (detalle?.observacion_etiquetas || '').trim()) {
+          await lotesApi.guardarObservacionEtiquetas(lote.id, limpio);
+        }
         await api.abrirPdf(lotesApi.etiquetasUrl(lote.id));
       }
       onSuccess();
@@ -56,7 +67,7 @@ export default function CerrarLoteModal({ lote, cliente, onClose, onSuccess }) {
         </label>
 
         <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span className="text-secondary" style={{ fontSize: 13 }}>Observacion (opcional)</span>
+          <span className="text-secondary" style={{ fontSize: 13 }}>Observación de cierre (interna, opcional)</span>
           <textarea rows={2} value={observacion} onChange={(e) => setObservacion(e.target.value)} placeholder="Ej. faltaba confirmar 1 caja..." />
         </label>
 
@@ -67,6 +78,15 @@ export default function CerrarLoteModal({ lote, cliente, onClose, onSuccess }) {
             <div className="text-secondary" style={{ fontSize: 12 }}>Formato A6, una etiqueta por bulto</div>
           </div>
         </label>
+
+        {imprimir && (
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <span className="text-secondary" style={{ fontSize: 13 }}>Observación para las etiquetas (opcional)</span>
+            <textarea rows={2} value={obsEtiquetas} maxLength={MAX_OBS_ETIQUETAS} disabled={!obsCargada}
+              onChange={(e) => setObsEtiquetas(e.target.value)} placeholder="Se imprime en todas las etiquetas del lote" />
+            <span className="text-tertiary" style={{ fontSize: 12, alignSelf: 'flex-end' }}>{obsEtiquetas.length} / {MAX_OBS_ETIQUETAS}</span>
+          </label>
+        )}
 
         <div className="text-tertiary" style={{ fontSize: 12 }}>
           Una vez cerrado, no podras anadir mas albaranes a este lote salvo excepcion del administrador.

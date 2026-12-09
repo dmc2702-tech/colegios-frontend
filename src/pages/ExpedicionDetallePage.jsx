@@ -9,6 +9,8 @@ import Badge from '../components/Badge';
 import IdTag from '../components/IdTag';
 import { Dato, Historial } from '../components/DetalleComunes';
 import MarcarEnviadaModal from '../components/modals/MarcarEnviadaModal';
+import ObservacionImprimirModal from '../components/modals/ObservacionImprimirModal';
+import { MAX_OBS_JUSTIFICANTE } from '../utils/observaciones';
 import PaletsPanel from '../components/PaletsPanel';
 import { useAuth } from '../context/AuthContext';
 import { textoDireccion } from '../utils/direcciones';
@@ -20,6 +22,7 @@ export default function ExpedicionDetallePage() {
   const [expedicion, setExpedicion] = useState(null);
   const [error, setError] = useState('');
   const [modalEnviada, setModalEnviada] = useState(false);
+  const [modalJustificante, setModalJustificante] = useState(false);
   const [procesando, setProcesando] = useState(false);
   const [agencias, setAgencias] = useState([]);
   const [busquedaLote, setBusquedaLote] = useState('');
@@ -165,11 +168,6 @@ export default function ExpedicionDetallePage() {
     }
   }
 
-  function descargarJustificante() {
-    const token = localStorage.getItem('colegios_token');
-    window.open(`/api/expediciones/${id}/justificante?token=${token}`, '_blank');
-  }
-
   function descargarEtiquetasPatels() {
     const token = localStorage.getItem('colegios_token');
     window.open(`/api/etiquetas/palets/expedicion/${id}?token=${token}`, '_blank');
@@ -223,7 +221,7 @@ export default function ExpedicionDetallePage() {
 
         {!!expedicion.es_local && puedeModificar && (
           <button
-            onClick={() => descargarJustificante()}
+            onClick={() => setModalJustificante(true)}
             style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'var(--color-primary-bg)', color: 'var(--color-primary-text)', border: 'none', padding: '8px 12px', borderRadius: '6px', cursor: 'pointer' }}
           >
             <FileText size={15} /> Justificante
@@ -406,6 +404,19 @@ export default function ExpedicionDetallePage() {
           expedicion={expedicion}
           onClose={() => setModalEnviada(false)}
           onSuccess={() => { setModalEnviada(false); cargar(); }}
+        />
+      )}
+      {modalJustificante && (
+        <ObservacionImprimirModal
+          titulo={`Justificante de la expedición ${expedicion.id}`}
+          etiqueta="Observaciones del justificante"
+          valorInicial={expedicion.observacion_justificante}
+          maxLength={MAX_OBS_JUSTIFICANTE}
+          puedeModificar={puedeModificar}
+          guardar={(texto) => expedicionesApi.guardarObservacionJustificante(expedicion.id, texto)}
+          imprimir={() => api.abrirPdf(expedicionesApi.justificanteUrl(expedicion.id))}
+          onGuardada={(texto) => setExpedicion((e) => ({ ...e, observacion_justificante: texto }))}
+          onClose={() => setModalJustificante(false)}
         />
       )}
     </div>

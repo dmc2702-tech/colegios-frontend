@@ -10,4 +10,5 @@ export const lotesApi = {
   editar: (id, datos) => api.patch(`/api/lotes/${id}`, datos),
   eliminar: (id) => api.delete(`/api/lotes/${id}`),
   etiquetasUrl: (id) => `/api/etiquetas/lote/${id}`,
+  guardarObservacionEtiquetas: (id, observacion) => api.patch(`/api/lotes/${id}/observacion-etiquetas`, { observacion }),
 };
