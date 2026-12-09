@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Truck, Users as UsersIcon, Building, AlertTriangle, KeyRound, Trash2 } from 'lucide-react';
+import { Plus, Truck, Users as UsersIcon, Building, AlertTriangle, KeyRound, Trash2, Search } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { usuariosApi } from '../api/usuarios';
 import { clientesApi } from '../api/clientes';
@@ -14,6 +14,11 @@ import DireccionesClienteModal from '../components/modals/DireccionesClienteModa
 import { textoDireccion } from '../utils/direcciones';
 import { useCampana } from '../context/CampanaContext';
 import BorradoPanel from '../components/BorradoPanel';
+
+// Para buscar sin importar mayúsculas ni acentos
+function normalizar(t) {
+  return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+}
 
 const ROL_TONO = { admin: 'coral', editor: 'teal', viewer: 'gray' };
 const ROL_LABEL = { admin: 'Administrador', editor: 'Modificacion', viewer: 'Consulta' };
@@ -58,10 +63,16 @@ export default function AdministracionPage() {
 function TabClientes() {
   const [clientes, setClientes] = useState([]);
   const [modal, setModal] = useState(null);
+  const [busqueda, setBusqueda] = useState('');
   const { campanaId, campana } = useCampana();
 
   useEffect(() => { cargar(); }, [campanaId]);
   function cargar() { clientesApi.listar({ incluir_sin_ficha: 1 }).then(setClientes); }
+
+  const termino = normalizar(busqueda);
+  const visibles = termino
+    ? clientes.filter((c) => normalizar(c.nombre).includes(termino) || normalizar(c.codigo_cliente).includes(termino))
+    : clientes;
 
   return (
     <div>
@@ -73,8 +84,26 @@ function TabClientes() {
           <Plus size={15} /> Nuevo cliente
         </button>
       </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+        <div style={{ position: 'relative', flex: 1, maxWidth: 420 }}>
+          <Search size={15} className="text-tertiary" style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)' }} />
+          <input
+            type="search"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            placeholder="Buscar por nombre o código ERP..."
+            style={{ width: '100%', paddingLeft: 32 }}
+          />
+        </div>
+        <span className="text-tertiary" style={{ fontSize: 12 }}>
+          {termino ? `${visibles.length} de ${clientes.length}` : `${clientes.length} clientes`}
+        </span>
+      </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {clientes.map((c) => (
+        {termino && visibles.length === 0 && (
+          <div className="text-secondary" style={{ fontSize: 13 }}>Ningún cliente coincide con «{busqueda.trim()}».</div>
+        )}
+        {visibles.map((c) => (
           <div key={c.id} className="card" style={{ padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
